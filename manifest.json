@@ -1,0 +1,12 @@
+{
+  "display_name": "BeaverNet Status",
+  "loading_order": 95,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "BeaverNet Status",
+  "version": "2.0.0",
+  "minimum_client_version": "1.20.0",
+  "hooks": { "activate": "init", "disable": "dispose", "delete": "dispose" }
+}
