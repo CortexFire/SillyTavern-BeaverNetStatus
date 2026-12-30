@@ -87,8 +87,11 @@ export function dashboard(state, summary) {
         const text = counts ?? '—';
         const label = multi ? 'Provider queue · ' + name : 'Provider queue';
         const compact = multi ? name + ' · ' + text : queue?.full ? text : queueBadge(text,queue?.queueLength);
-        return { ...row(key, label, text, compact, counts != null), shortLabel:name,
-            pickLabel:name ? 'Provider queue · ' + name : label };
+        const item = row(key, label, text, compact, counts != null);
+        item.shortLabel = name;
+        item.pickLabel = name ? 'Provider queue · ' + name : label;
+        item.queueLength = queue?.queueLength;
+        return item;
     });
     if (servers.length > 1) byId.set('queue', servers.find(server => server.available) ?? servers[0]);
     const queueNote = summary.pool ? 'Server chosen on send' : 'Queue unavailable';
@@ -120,10 +123,16 @@ export function dashboard(state, summary) {
     return { byId, windows, current, rank, fallback, servers, queueNote, last, prompt, capReset, usage, actions };
 }
 
-export function compactText(pin, metrics, now) {
+export function compactText(pin, metrics, now, { t = String.raw, requestStatus } = {}) {
     // Stream positions arrive independently, even before the queue is loaded.
     if (metrics.rank && pin.id === 'queue') return metrics.rank;
     const item = metrics.byId.get(pin.id);
+    const queuePin = pin.id === 'queue' || pin.id.startsWith('queue/');
+    if (queuePin && metrics.current?.value === 'Generating') {
+        const waiting = item?.queueLength;
+        return waiting > 0 ? t`Generating, ${number(waiting)} in queue` : t`Generating`;
+    }
+    if (requestStatus) return requestStatus;
     if (!item?.available && metrics.fallback) return metrics.fallback;
     if (!item && pin.id === 'queue') return metrics.queueNote;
     if (!item) return pin.label + ' · —';

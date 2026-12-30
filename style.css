@@ -47,11 +47,9 @@
     max-width: 100%;
     text-align: left;
 }
-#bn-status .bn-chip strong { max-width: 35%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#bn-status.bn-pool .bn-chip strong { max-width: 65%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-#bn-status.bn-pool .bn-status { min-width: 0; }
+#bn-status .bn-chip strong { min-width: 0; overflow-wrap: anywhere; }
 #bn-status .bn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bn-tone); flex: none; }
-#bn-status .bn-status { padding-left: 8px; border-left: 1px solid var(--bn-rule); overflow-wrap: anywhere; }
+#bn-status .bn-status { min-width: 0; padding-left: 8px; border-left: 1px solid var(--bn-rule); overflow-wrap: anywhere; }
 #bn-status .bn-arrow { margin: 3px 2px 0; width: 7px; height: 7px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(-45deg); flex: none; }
 #bn-status .bn-chip[aria-expanded="true"] .bn-arrow { transform: rotate(135deg); margin-top: -3px; }
 #bn-status .bn-panel {
@@ -96,16 +94,29 @@
     border-color: var(--bn-accent);
     background: color-mix(in srgb, var(--bn-accent) 15%, transparent);
 }
-#bn-status .bn-content .bn-choice {
+#bn-status .bn-panel.bn-picking .bn-pin {
+    --bn-cancel: color-mix(in srgb, #cb791c 50%, var(--bn-text));
+    color: var(--bn-cancel);
+    border-color: var(--bn-cancel);
+    background: color-mix(in srgb, var(--bn-cancel) 12%, transparent);
+}
+#bn-status .bn-panel.bn-picking .bn-pin:hover {
+    background: color-mix(in srgb, var(--bn-cancel) 18%, transparent);
+}
+#bn-status .bn-content button.bn-choice {
+    --bn-choice-accent: color-mix(in srgb, #467fc8 55%, var(--bn-text));
     width: 100%;
     margin: 4px 0;
     padding: 7px 6px;
-    border-color: color-mix(in srgb, var(--bn-accent) 40%, transparent);
-    background: color-mix(in srgb, var(--bn-accent) 6%, transparent);
+    border-color: var(--bn-choice-accent);
+    background: color-mix(in srgb, var(--bn-choice-accent) 8%, transparent);
 }
 #bn-status .bn-content .bn-choice:hover, #bn-status .bn-content .bn-choice[aria-pressed="true"] {
-    border-color: var(--bn-accent);
-    background: color-mix(in srgb, var(--bn-accent) 18%, transparent);
+    background: color-mix(in srgb, var(--bn-choice-accent) 18%, transparent);
+}
+#bn-status .bn-content .bn-choice[aria-pressed="true"] {
+    --bn-choice-accent: var(--bn-accent);
+    border-inline-start-width: 4px;
 }
 #bn-status .bn-content .bn-choice:focus-visible { outline-offset: -2px; }
 #bn-status .bn-choice.bn-line { text-align: left; }
@@ -140,7 +151,7 @@
 #bn-status .bn-members .bn-line { min-height: 34px; border-top: 1px solid var(--bn-rule); }
 #bn-status .bn-members .bn-line > span { min-width: 0; }
 #bn-status .bn-members .bn-line strong { flex-shrink: 0; max-width: 48%; }
-#bn-status .bn-members .bn-active { box-shadow: inset 2px 0 var(--bn-accent); padding-left: 8px; }
+#bn-status .bn-members .bn-active { box-shadow: inset 2px 0 var(--bn-choice-accent, var(--bn-accent)); padding-left: 8px; }
 #bn-status .bn-scroll { max-height: 68px; overflow-y: auto; scrollbar-width: thin; padding-right: 5px; scrollbar-color: var(--bn-sub) var(--bn-rule); }
 #bn-status .bn-scroll.bn-many { max-height: 102px; }
 #bn-status .bn-picking .bn-scroll { max-height: 96px; }

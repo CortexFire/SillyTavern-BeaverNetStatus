@@ -42,6 +42,7 @@ test('multiple server queues retain their identity and show counts alongside the
     const next = metrics([],state,servers.toReversed(),queues);
     assert.equal(compactText(first.servers[0],next), 'Cedar · 8 waiting · 1 running');
     assert.equal(compactText({id:'queue'},metrics([],{},servers,queues.slice(1))), 'Elm · 2 waiting');
+    assert.equal(compactText(first.servers[0],metrics([],{request:{waiting:false}},servers,queues)), 'Generating, 8 in queue');
     assert.equal(next.current.value, '5th in queue');
     assert.equal(metrics([]).current, null);
 });
@@ -93,9 +94,13 @@ test('provider queue checks both server and selected model slots, preserving the
     assert.equal(compactText(pin,load()),'1 of 2 in use');
     queue.models[1].activeCount=2;
     assert.equal(compactText(pin,load()),'Busy');
+    assert.equal(compactText(pin,load({waiting:false})),'Generating');
     queue.maxConcurrency=10;
     queue.queueLength=3;
     assert.equal(compactText(pin,load()),'Busy, 3 in queue');
+    const generating=load({waiting:false});
+    assert.equal(compactText(pin,generating),'Generating, 3 in queue');
+    assert.equal(generating.servers[0].value,'Busy, 3 in queue');
     const ranked=load({position:2,waiting:true});
     assert.equal(ranked.servers[0].value,'Busy, 3 in queue');
     assert.equal(compactText(pin,ranked),'2nd in queue');
@@ -132,7 +137,7 @@ test('unavailable pins fall back during a request and recover without changing t
     assert.equal(compactText({id:'queue'},metrics([],active,[])),'Generating');
     const recovered = metrics([personal],active,[server],[{upstreamId:'a',queueLength:0,activeCount:1,maxConcurrency:2}]);
     assert.equal(compactText(minute,recovered),'Min · 6/10 used');
-    assert.equal(compactText({id:'queue'},recovered),'1 of 2 in use');
+    assert.equal(compactText({id:'queue'},recovered),'Generating');
     assert.equal(compactText({id:'queue'},metrics([])),'—');
 });
 

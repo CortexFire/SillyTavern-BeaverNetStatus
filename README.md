@@ -57,11 +57,14 @@ Click the indicator or focus it and press **Enter** or **Space**. **Escape** goe
 
 An amber dot can indicate stale data or 10% or less remaining. Red can indicate an exhausted limit, a restriction, or an error. Hover over the indicator for details.
 
+The compact indicator shows the model name. If the model name is blank, it uses the provider name or the full ID.
+
 ## Pin a metric
 
 The indicator defaults to **Provider queue**. To watch your hourly allowance, open the dashboard, choose **Pin**, and select the **Hour** row for your key. Press **Cancel** or **Escape** to keep your current pin.
 
 - **For a direct model**, your live queue position takes priority on the default queue pin. If a pinned value is unavailable during a request, the indicator can show your position or **Generating**.
+- **During generation**, a provider queue pin can show **Generating, 8 in queue** when the server reports eight waiting requests.
 - **With multiple servers**, the default pin uses the first server with reported counts. Pin a specific server to follow its queue.
 - **With pools**, the monitor uses your direct-model pin until you choose a pool pin. SillyTavern saves both preferences per account.
 

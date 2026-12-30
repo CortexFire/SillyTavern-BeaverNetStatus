@@ -64,7 +64,7 @@ try {
         };
         const ctx=window.ctx={eventSource,accountStorage:localStorage,mainApi:'openai',onlineStatus:'Valid',eventTypes:new Proxy({},{get:(_,k)=>k}),
             chatCompletionSettings:{chat_completion_source:'custom',custom_url:'https://net.beaverai.org/v1',custom_model:'@favorites'},
-            t:([label])=>label,translate:value=>value,
+            t:String.raw,translate:value=>value,
             providerRequests:{
                 saved:true, hasKey(){return this.saved;},
                 getKeyName:()=> 'api_key_host_net.beaverai.org',
@@ -192,8 +192,8 @@ try {
         writer.close();
         if(!(await window.originalReply).includes('Hello')) throw Error('Lost content');
     });
-    await chip.getByText('Generating',{exact:true}).waitFor();
-    assert.equal(await chip.locator('strong').textContent(),model);
+    await chip.getByText('Generating, 8 in queue',{exact:true}).waitFor();
+    assert.equal(await chip.locator('strong').textContent(),'Pine');
     await page.evaluate(()=>ctx.eventSource.emit('GENERATION_ENDED'));
     await page.getByText('@favorites',{exact:true}).first().waitFor();
     await chip.click();
@@ -211,6 +211,7 @@ try {
     await selectRow('Provider queue · Cedar');
     await chip.click();
     await chip.getByText('Ready',{exact:true}).waitFor();
+    assert.equal(await chip.locator('strong').textContent(),'Pine');
     sample.queue[0].activeCount=1;
     await page.evaluate(async()=>{
         const payload={model:'Otter/Pine',chat_completion_source:'custom',custom_url:'https://net.beaverai.org/v1',stream:true,type:'normal'};
@@ -243,10 +244,13 @@ try {
     await page.locator('.bn-line').getByText('Generating',{exact:true}).waitFor();
     assert.equal(await status.textContent(),'Generating');
     sample.failure=undefined;
+    await button('Refresh').click();
+    await chip.getByText('Generating, 3 in queue',{exact:true}).waitFor();
+    await section('Queue').getByText('Busy, 3 in queue',{exact:true}).waitFor();
     sample.queue[0].activeCount=1;
     sample.queue[0].queueLength=0;
     await button('Refresh').click();
-    await chip.getByText('1 of 2 in use',{exact:true}).waitFor();
+    await chip.getByText('Generating',{exact:true}).waitFor();
     await selectRow('Minute · Key · Provider');
     sample.failure='standing';
     await button('Refresh').click();
@@ -406,6 +410,16 @@ try {
         view.paint(state);
         check(content.textContent.includes('Busy, 6 in queue'),'Collapsed queue update missing on expansion');
         check(hidden.isConnected && hidden.textContent!=='hidden','Reopened countdown stale');
+        state.open=false;
+        for (const [id,name] of [
+            ['iamroot/vllm8000-reasoning/GLM-Steam-320B-A18B-v2','GLM-Steam-320B-A18B-v2'],
+            ['iamroot/vllm8000-reasoning/','iamroot'],
+            ['/','/'],
+        ]) {
+            view.paint({...state,model:id});
+            check(find('.bn-chip strong').textContent===name,'Compact model label for '+id);
+            check(find('.bn-chip').title.includes(id),'Full model ID missing for '+id);
+        }
         view.dispose();
     },sample);
     // Pool UI with deterministic snapshots. No live requests or application data.
@@ -467,14 +481,14 @@ try {
     assert.equal(await page.locator('.bn-grid strong').textContent(),'15/100');
     assert.equal(await status.textContent(),'Generating');
     await section('Queue').getByText('1/3 available',{exact:true}).waitFor();
-    assert.equal(await chip.locator('strong').textContent(),'Cloudy Lynx/Model A');
+    assert.equal(await chip.locator('strong').textContent(),'Model A');
     assert.equal(await members.evaluate(el=>el.scrollTop),40);
     assert(await routes.evaluate(el=>document.activeElement===el));
     await selectRow('Hour · Key · Provider');
     assert.equal(await status.textContent(),'Generating');
     await page.evaluate(()=>{demo.state.request.model=demo.ids[2];demo.view.paint(demo.state);});
     assert.equal(await routes.inputValue(),'River/Model B');
-    assert.equal(await chip.locator('strong').textContent(),'Indigo Hyena/Series/Model C');
+    assert.equal(await chip.locator('strong').textContent(),'Model C');
     assert.equal(await status.textContent(),'Generating');
     await chip.click();
     await chip.click();
@@ -497,7 +511,7 @@ try {
         Object.assign(demo.state.request,{model:demo.ids[2],position:4});
         demo.view.paint(demo.state);
     });
-    assert.equal(await chip.locator('strong').textContent(),'Indigo Hyena/Series/Model C');
+    assert.equal(await chip.locator('strong').textContent(),'Model C');
     assert.equal(await status.textContent(),'4th in queue');
     await page.evaluate(()=>{
         const {view,state,ids,membership}=demo;

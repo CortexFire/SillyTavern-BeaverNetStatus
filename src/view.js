@@ -15,6 +15,11 @@ function node(tag, cls, value) {
 function setText(el, value) {
     if (el.textContent !== value) el.textContent = value;
 }
+function compactName(id) {
+    if (isPool(id)) return id;
+    const parts = id.split('/');
+    return parts.at(-1).trim() || parts[0].trim() || id;
+}
 function resetCell(ms) {
     const el = node('span', 'reset', '—');
     if (Number.isFinite(ms) && !isNaN(new Date(ms))) {
@@ -149,9 +154,9 @@ export function createView(toggle, refresh, storage) {
     control.type = 'button';
     control.setAttribute('aria-controls','bn-dashboard');
     control.setAttribute('aria-expanded','false');
-    const provider = node('strong');
+    const chipName = node('strong');
     const status = node('span', 'status');
-    control.append(node('i','dot'),provider,status,node('i','arrow'));
+    control.append(node('i','dot'),chipName,status,node('i','arrow'));
     let keyShortcut = false;
     control.addEventListener('click', () => {
         const shortcut = !state?.open && keyShortcut;
@@ -412,16 +417,16 @@ export function createView(toggle, refresh, storage) {
         const compact = pool?.compact || metrics;
         const chosen = pool?.compactPin || pin;
         const requestStatus = pool && compact.current?.value;
-        if (pool) display.name = state.request?.model || state.model;
+        const modelId = state.request?.model || state.model || display.name;
         const original = display.text === 'Missing API key' ? missing : display.text;
         const independent = pool && chosen.id === 'pool-availability' && pool.availability.available;
         if (requestStatus) {
-            display.text = requestStatus;
+            display.text = compactText(chosen, compact, now, { t, requestStatus });
         } else if (state.request && state.error && !state.problem) {
             // Keep the standing error in the dashboard and tooltip.
-            display.text = compact.fallback;
+            display.text = compactText(chosen, compact, now, { t, requestStatus:compact.fallback });
         } else if (!state.problem && (!state.error || independent)) {
-            display.text = compactText(chosen, compact, now);
+            display.text = compactText(chosen, compact, now, { t });
             if (pool?.note && !state.request && !['error','warn'].includes(display.tone)) display.tone = 'warn';
             if (!compact.byId.has(chosen.id) && !state.request && !['error','warn'].includes(display.tone)) display.tone = 'muted';
         }
@@ -443,11 +448,11 @@ export function createView(toggle, refresh, storage) {
             display.tone = 'muted';
         }
         if (root.dataset.tone !== display.tone) root.dataset.tone = display.tone;
-        setText(provider, display.name);
+        setText(chipName, compactName(modelId));
         setText(status, display.text);
         const selected = requestStatus ? null : compact.byId.get(chosen.id);
         const detail = selected && !display.text.startsWith(selected.label) ? selected.label + ' · ' : '';
-        const title = 'BeaverNet · ' + display.name + ' · ' + detail + display.text
+        const title = 'BeaverNet · ' + modelId + ' · ' + detail + display.text
             + (selected?.title ? ' · ' + selected.title : '')
             + (original && display.text !== original ? ' — ' + original : '')
             + (pool?.target && !state.request && chosen.id !== 'pool-availability' ? ' · ' + pool.target : '');
@@ -508,7 +513,7 @@ export function createView(toggle, refresh, storage) {
         if (!state) {
             updateTicker();
             pool = metrics = summary = null;
-            provider.textContent = status.textContent = '';
+            chipName.textContent = status.textContent = '';
             return;
         }
         const attach = !root.isConnected;
