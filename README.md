@@ -90,7 +90,7 @@ The **Request limits** dropdown follows the routed model through retries. With s
 | **Disconnected** after switching or deleting a key | Select **Connect** in API Connections. While chat is disconnected, the dashboard checks metrics only while open. |
 | **Check connection overrides** | Check for an authorization header, a model override in the request body, or a separate credential selection. Use the standard Custom key and model fields. |
 | **Access blocked** | Check your BeaverNet account for restrictions. |
-| Queue count but no personal position | Enable streaming in SillyTavern and **Request info in streams** under BeaverNet **Account → Settings**. Your position appears when BeaverNet sends a queue update for your request. [BeaverNet guide to streamed request info](https://net.beaverai.org/docs/consumers/completions#stream-info) |
+| Queue count but no personal position | Your queue position requires **AI Response Configuration → Streaming** in SillyTavern and **Account → Settings → Request info in streams** in BeaverNet. [BeaverNet guide to streamed request info](https://net.beaverai.org/docs/consumers/completions#stream-info) |
 | **Stale** or **Refresh limited** | **Last success**, when shown, tells you how old the limits data is. The monitor retries automatically. [BeaverNet guide to usage and limits](https://net.beaverai.org/docs/consumers/standing) |
 
 ## Updates and removal
