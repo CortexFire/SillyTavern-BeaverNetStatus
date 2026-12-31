@@ -1,6 +1,6 @@
 # BeaverNet Status for SillyTavern
 
-See which BeaverNet models are busy, where your request is in the queue, and how many requests you have left. Pin a metric above the SillyTavern message box to watch it while you chat.
+See which BeaverNet models are busy, where your request is in the queue, and how many requests you have left.
 
 **Requires SillyTavern 1.20.0 or newer** and a BeaverNet connection through **Chat Completion → Custom (OpenAI-compatible)**. You can view public queues and IP limits without a BeaverNet key.
 
@@ -12,8 +12,17 @@ See which BeaverNet models are busy, where your request is in the queue, and how
 
 ## Quick start
 
-1. **Install BeaverNet Status.** Copy this folder into `data/default-user/extensions/` in your SillyTavern installation. Use your account folder in place of `default-user` if needed. Check that [manifest.json](manifest.json) is directly inside `extensions/SillyTavern-BeaverNetStatus/`, then reload the tab.
-2. **Connect to BeaverNet** if needed. In **API Connections**, choose **Chat Completion → Custom (OpenAI-compatible)**, fill in these fields, and select **Connect**.
+1. **Install BeaverNet Status.** In SillyTavern, open **Extensions → Install extension** and paste this repository URL.
+
+   ```text
+   https://github.com/CortexFire/SillyTavern-BeaverNetStatus
+   ```
+
+   Leave the branch or tag field blank, select **Install** (or **Install just for me**), and confirm if prompted. The installer uses Git on the SillyTavern server. For a private repository, that Git setup needs read access. [SillyTavern's extension guide](https://docs.sillytavern.app/extensions/#third-party-extensions)
+
+   **Manual install.** Copy this folder into `data/default-user/extensions/` in your SillyTavern installation. Use your account folder in place of `default-user` if needed. Check that [manifest.json](manifest.json) is directly inside `extensions/SillyTavern-BeaverNetStatus/`, then reload the tab.
+   
+3. **Connect to BeaverNet** if needed. In **API Connections**, choose **Chat Completion → Custom (OpenAI-compatible)**, fill in these fields, and select **Connect**.
 
    | Field | Value |
    | --- | --- |
@@ -21,7 +30,7 @@ See which BeaverNet models are busy, where your request is in the queue, and how
    | Custom API Key | Your BeaverNet key if you chat with one |
    | Enter a Model ID | `beaverlite` or the full `provider/model` ID for a specific model |
 
-3. **Open the indicator above the message box.** A **Checked** time at the bottom confirms that the limits check succeeded. For account limits and personal pools, [set the monitoring key](#api-key-and-ip-limits).
+4. **Open the indicator above the message box.** A **Checked** time at the bottom confirms that the limits check succeeded. For account limits and personal pools, [set the monitoring key](#api-key-and-ip-limits).
 
 ## API key and IP limits
 
@@ -33,11 +42,9 @@ The monitor uses SillyTavern's active key for `net.beaverai.org`. SillyTavern st
 | **Server IP** | The IP allowance of the machine running SillyTavern | `none` or `sk-xxx` |
 | **Browser IP** | The IP allowance of the network your browser uses | Leave the host without a saved entry |
 
-1. Open the dashboard and select **Settings** (the gear), or select **Missing API key** when it appears. [Screenshot of the key shortcut](docs/keyless.png)
+1. Open the dashboard and select **Settings** (the gear), or select **Missing API key** when it appears. 
 2. Choose **Manage API key → Add Secret**, enter the value from the table, and select **Save**. To activate an existing entry, use its **Select** checkmark.
 3. Close the key manager, select **Back**, and check the header after the dashboard refreshes. Recheck the monitoring key when switching chat profiles between BeaverNet accounts.
-
-For example, if your phone is on mobile data and SillyTavern runs at home, choose **Server IP** to follow the home connection's limits.
 
 To switch back to **Browser IP**, remove the saved entries for this host. An empty entry still counts, and other extensions can use the same host key. [BeaverNet guide to keys and IP access](https://net.beaverai.org/docs/consumers/keys)
 
@@ -62,11 +69,6 @@ The compact indicator shows the model name. If the model name is blank, it uses 
 ## Pin a metric
 
 The indicator defaults to **Provider queue**. To watch your hourly allowance, open the dashboard, choose **Pin**, and select the **Hour** row for your key. Press **Cancel** or **Escape** to keep your current pin.
-
-- **For a direct model**, your live queue position takes priority on the default queue pin. If a pinned value is unavailable during a request, the indicator can show your position or **Generating**.
-- **During generation**, a provider queue pin can show **Generating, 8 in queue** when the server reports eight waiting requests.
-- **With multiple servers**, the default pin uses the first server with reported counts. Pin a specific server to follow its queue.
-- **With pools**, the monitor uses your direct-model pin until you choose a pool pin. SillyTavern saves both preferences per account.
 
 ## Monitor a pool
 
@@ -93,18 +95,24 @@ The **Request limits** dropdown follows the routed model through retries. With s
 | Queue count but no personal position | Your queue position requires **AI Response Configuration → Streaming** in SillyTavern and **Account → Settings → Request info in streams** in BeaverNet. [BeaverNet guide to streamed request info](https://net.beaverai.org/docs/consumers/completions#stream-info) |
 | **Stale** or **Refresh limited** | **Last success**, when shown, tells you how old the limits data is. The monitor retries automatically. [BeaverNet guide to usage and limits](https://net.beaverai.org/docs/consumers/standing) |
 
-## Updates and removal
+## Compatibility, updates, and removal
 
-Replace the extension files and reload SillyTavern. If you're upgrading from 1.x, your pins carry over. [Choose the monitoring identity](#api-key-and-ip-limits) that matches your chat connection and verify the header and **Checked** time.
+BeaverNet Status wraps the browser’s `window.fetch` function. This lets the extension read queue updates and identify which model BeaverNet selected for your request. BeaverNet sends these details in the raw chat response, outside the data SillyTavern exposes through its generation events. The wrapper reads a copy of each matching BeaverNet response and passes the original response to SillyTavern.
+
+Other extensions that replace `fetch` can conflict with BeaverNet Status. Changes to how SillyTavern sends or handles chat requests can also break live tracking.
+
+If you have problems with chat, disable **BeaverNet Status** in **Extensions → Manage extensions**. Reload SillyTavern and try again.
+
+To update a Git installation, use **Extensions → Manage extensions**. For a manual installation, replace the extension files. Reload SillyTavern after updating.
 
 To uninstall, remove **BeaverNet Status** in SillyTavern's extension manager. Any saved host key stays in SillyTavern's key manager.
 
 <details>
 <summary>Privacy and refresh intervals</summary>
 
-The monitor requests the model catalog and public queues directly from your browser, so BeaverNet sees your browser's public IP in every mode. Limits checks go through the browser in **Browser IP** mode and the SillyTavern server in **Server IP** or **API key** mode. Personal pool lookups go through the server once BeaverNet confirms the account key. [Status client source](src/status-client.js)
+The monitor requests the model catalog and public queues directly from your browser, so BeaverNet sees your browser's public IP in every mode. Use a VPN if you do not want BeaverNet to see your IP. Limits checks go through the browser in **Browser IP** mode and the SillyTavern server in **Server IP** or **API key** mode. Personal pool lookups go through the server once BeaverNet confirms the account key. 
 
-The monitor reads a limited copy of the foreground chat response to track queue position and model changes. It keeps dashboard data in memory and saves pin preferences through SillyTavern, which also manages credential storage. [Request observer source](src/request-observer.js)
+The monitor keeps dashboard data in memory and saves pin preferences through SillyTavern, which also manages credential storage.
 
 Each tab normally checks limits and queues every 10 seconds with the dashboard closed, every 5 seconds with it open, and every 1.25 seconds while waiting for the first output. Hidden tabs pause checks when no request is waiting. The catalog and personal pool rules refresh every minute and on **Refresh**, subject to retry delays.
 
