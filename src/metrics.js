@@ -37,7 +37,7 @@ export function savePin(storage, pin, pool = false) {
 
 // One selection per dashboard row. A key describes the scope, never a balance
 // or a row index, so changes in server response order cannot change the pin.
-export function dashboard(state, summary) {
+export function dashboard(state, summary, t = String.raw) {
     const { standing, request, lastModel } = state;
     const byId = new Map();
     function row(id, label, value, compact = label + ' · ' + value, available = true) {
@@ -74,8 +74,10 @@ export function dashboard(state, summary) {
     });
 
     const rank = queuePosition(request?.position);
-    const phase = !request ? null : rank || (!request.waiting ? 'Generating' : request.processing ? 'Processing' : 'Waiting');
-    const current = phase && { label:'This request', value:phase };
+    const phase = !request ? null : request.background && !request.stream ? t`In progress`
+        : rank || (!request.waiting ? t`Generating` : request.processing ? t`Processing` : t`Waiting`);
+    const current = phase && { label:request.background ? t`Background` : 'This request', value:phase };
+    const backgroundStatus = request?.background ? t`Background · ${phase}` : null;
     const queueBadge = (text, waiting) => {
         if (request && text === 'Ready') return phase;
         return waiting > 0 ? number(waiting) + ' waiting' : text;
@@ -120,15 +122,16 @@ export function dashboard(state, summary) {
         return row(id, 'Restriction', value, text);
     });
     const fallback = request ? rank || 'Generating' : '';
-    return { byId, windows, current, rank, fallback, servers, queueNote, last, prompt, capReset, usage, actions };
+    return { byId, windows, current, rank, backgroundStatus, fallback, servers, queueNote, last, prompt, capReset, usage, actions };
 }
 
 export function compactText(pin, metrics, now, { t = String.raw, requestStatus } = {}) {
+    if (metrics.backgroundStatus) return metrics.backgroundStatus;
     // Stream positions arrive independently, even before the queue is loaded.
     if (metrics.rank && pin.id === 'queue') return metrics.rank;
     const item = metrics.byId.get(pin.id);
     const queuePin = pin.id === 'queue' || pin.id.startsWith('queue/');
-    if (queuePin && metrics.current?.value === 'Generating') {
+    if (queuePin && metrics.current?.value === t`Generating`) {
         const waiting = item?.queueLength;
         return waiting > 0 ? t`Generating, ${number(waiting)} in queue` : t`Generating`;
     }

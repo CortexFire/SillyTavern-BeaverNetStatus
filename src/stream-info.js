@@ -1,7 +1,6 @@
 import { qualified } from './connection.js';
 
 const MAX_BYTES = 512 * 1024;
-const MAX_WAIT = 10 * 60 * 1000;
 
 export function parseLine(line) {
     const info = line.startsWith(':');
@@ -30,13 +29,12 @@ export function parseLine(line) {
     if (output || model) return { type: output ? 'output' : 'model', model };
 }
 
-// Read only the prefix needed for metadata. Cancelling this reader must never
-// cancel or wait for the original stream being consumed by SillyTavern.
-export async function readMetadata(copy, streaming, signal, emit) {
+// Chat has a separate end event. Background requests need the copy until
+// [DONE] or EOF, even if the model and first token arrived together.
+export async function readMetadata(copy, streaming, signal, emit, follow = false) {
     const reader = copy.body?.getReader();
     if (!reader) return;
     const stop = () => { reader.cancel().catch(() => {}); };
-    const timeout = setTimeout(stop, MAX_WAIT);
     signal.addEventListener('abort', stop, { once: true });
     let bytes = 0, buffer = '', answered = false, named = false;
     const decoder = new TextDecoder();
@@ -44,19 +42,30 @@ export async function readMetadata(copy, streaming, signal, emit) {
         while (!signal.aborted) {
             const { value, done } = await reader.read();
             if (signal.aborted) return;
-            bytes += value?.byteLength || 0;
-            if (bytes > MAX_BYTES) return;
+            if (follow && !streaming) {
+                // A nonstreaming background response has no live metadata.
+                if (done) return;
+                continue;
+            }
+            if (!follow) {
+                bytes += value?.byteLength || 0;
+                if (bytes > MAX_BYTES) return;
+            }
             buffer += decoder.decode(value, { stream: !done });
             if (streaming) {
                 const lines = buffer.split(/\r\n|\n|\r/);
                 buffer = done ? '' : lines.pop();
+                if (buffer.length > MAX_BYTES) return;
                 for (const line of lines) {
+                    if (answered && !line.includes('[DONE]') && !line.includes('"error"')
+                        && (named || !line.includes('"model"'))) continue;
                     const event = parseLine(line);
                     if (!event) continue;
+                    if (answered && named && event.type !== 'end') continue;
                     if (event.type === 'model' || event.type === 'output') named ||= !!event.model;
                     answered ||= event.type === 'output';
                     emit(event);
-                    if (event.type === 'end' || (answered && named)) return;
+                    if (event.type === 'end' || (!follow && answered && named)) return;
                 }
             }
             if (done) {
@@ -69,7 +78,6 @@ export async function readMetadata(copy, streaming, signal, emit) {
             }
         }
     } finally {
-        clearTimeout(timeout);
         signal.removeEventListener('abort', stop);
         stop();
     }

@@ -12,6 +12,8 @@ const invalidatesIdentity = new Set(['missing', 'identity', 'rejected', 'key_req
 // delay the next standing check. Stream events do not wait for either.
 export function createMonitor({ load, paint, clock = globalThis, now = Date.now }) {
     let state = null, slots = {}, timer, kinds = resources;
+    // Set iteration preserves dispatch order even when jobs finish out of order.
+    const backgrounds = new Set();
     // Keep the per-resource floor even on refresh, retries and reconnects.
     const earliest = {};
     const deadline = k => Math.max(slots[k].next, slots[k].blocked, earliest[k] ?? 0);
@@ -150,6 +152,7 @@ export function createMonitor({ load, paint, clock = globalThis, now = Date.now 
             && state?.disconnected === conn?.disconnected) return false;
         const open = !!state?.open;
         cancel();
+        backgrounds.clear();
         kinds = conn?.model?.startsWith('@') ? [...resources, 'pool'] : resources;
         state = conn ? {
             ...conn, open, standing: null, models: [], queue: [], request: null,
@@ -163,18 +166,38 @@ export function createMonitor({ load, paint, clock = globalThis, now = Date.now 
         paint(state);
         return true;
     }
-    function begin() {
+    function clearRequests() {
+        backgrounds.clear();
+        if (!state?.request) return;
+        state.request = null;
+        reschedule(true);
+    }
+    function begin({ background = false, stream = true } = {}) {
         if (!state || state.problem || state.disconnected) return null;
-        const req = { waiting: true, position: null, processing: false, model: null, confirmed: false };
+        const req = { background, stream, waiting: true, position: null, processing: false, model: null, confirmed: false };
+        if (background) {
+            backgrounds.add(req);
+            if (state.request) {
+                if (!state.request.background && !state.request.overlap) {
+                    state.request.overlap = true;
+                    paint(state);
+                }
+                return req;
+            }
+        } else {
+            req.overlap = backgrounds.size > 0;
+        }
         state.request = req;
         reschedule(true);
         return req;
     }
     function metadata(req, e) {
-        if (!req || req !== state?.request) return;
+        if (!req || (req !== state?.request && !backgrounds.has(req))) return;
         if (e.type === 'end') {
-            if (req.confirmed && isPool(state.model)) state.lastModel = req.model;
-            state.request = null;
+            backgrounds.delete(req);
+            if (req !== state.request) return;
+            if (!req.background && req.confirmed && isPool(state.model)) state.lastModel = req.model;
+            state.request = backgrounds.values().next().value ?? null;
             reschedule(true);
             return;
         }
@@ -182,7 +205,7 @@ export function createMonitor({ load, paint, clock = globalThis, now = Date.now 
             if (!req.position && !req.processing) return;
             req.position = null;
             req.processing = false;
-            paint(state);
+            if (req === state.request) paint(state);
             return;
         }
         const live = e.type === 'queue' || e.type === 'processing';
@@ -211,6 +234,7 @@ export function createMonitor({ load, paint, clock = globalThis, now = Date.now 
                 req.processing = false;
             }
         }
+        if (req !== state.request) return;
         const needModels = changed && !state.models.some(m => m.id === req.model);
         if (needModels) slots.models.next = now();
         if (firstOutput) return reschedule();
@@ -218,7 +242,7 @@ export function createMonitor({ load, paint, clock = globalThis, now = Date.now 
         paint(state);
     }
     return {
-        connect, begin, metadata, credentialsChanged,
+        connect, begin, metadata, clearRequests, credentialsChanged,
         get state() { return state; },
         toggle(open) {
             if (!state) return;

@@ -111,3 +111,92 @@ test('completed observer releases its abort listener without cancelling a newer 
     assert.equal(getEventListeners(first.signal,'abort').length,0);
     observer.dispose();
 });
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test('a matching background stream cannot consume the pending chat or its cancellation', async t => {
+    const chat = new AbortController();
+    const other = new AbortController();
+    const replies = [];
+    const host = { location: { origin }, fetch: () => replies.shift() };
+    const events = [], chatEvents = [];
+    const hook = observeRequests(host);
+    hook.onBackground(() => e => events.push(e.type));
+    t.after(() => hook.dispose());
+    const init = { method: 'POST', body: JSON.stringify(data) };
+    hook.arm({ ...data, signal: chat.signal, emit: e => chatEvents.push(e.type) });
+    let writer;
+    const response = new Response(new ReadableStream({ start(c) { writer = c; } }));
+    const promise = Promise.resolve(response);
+    replies.push(promise, Promise.resolve(new Response(source)));
+    assert.equal(host.fetch(route, { ...init, signal: other.signal }), promise);
+    const original = (await promise).text();
+    const send = line => writer.enqueue(new TextEncoder().encode(line + '\n'));
+    send('data: {"model":"Otter/A","choices":[{"delta":{"content":"A"}}]}');
+    await host.fetch(route, { ...init, signal: chat.signal });
+    await flush();
+    assert.equal(chatEvents.at(-1), 'output');
+    assert.deepEqual(events, ['output']);
+    hook.resetChat();
+    for (let i = 0; i < 10; i++) send(': ' + 'x'.repeat(60000));
+    await flush();
+    assert.deepEqual(events, ['output']);
+    send('data: [DONE]');
+    await flush();
+    assert.deepEqual(events, ['output', 'end']);
+    assert.equal(getEventListeners(other.signal, 'abort').length, 0);
+    writer.close();
+    assert.ok((await original).length > 600000);
+});
+
+test('background tracking ignores unrelated URLs, overrides and malformed requests', () => {
+    const host = { location: { origin }, fetch: () => Promise.resolve(new Response()) };
+    const seen = [];
+    const hook = observeRequests(host);
+    hook.onBackground(info => { seen.push(info); });
+    const init = { method: 'POST', body: JSON.stringify(data) };
+    host.fetch('https://other.example' + route, init);
+    host.fetch('/api/backends/chat-completions/status', init);
+    host.fetch(route, { ...init, body: 'invalid' });
+    for (const change of [{ secret_id: 'other' }, { custom_url: 'https://other.example' },
+        { custom_include_headers: 'Authorization: abc' }, { custom_include_body: 'model: other' },
+        { chat_completion_source: 'openai' }]) {
+        host.fetch(route, { ...init, body: JSON.stringify({ ...data, ...change }) });
+    }
+    assert.deepEqual(seen, []);
+    host.fetch(route, { ...init, body: JSON.stringify({ ...data, type: 'quiet', stream: false, messages: ['private'] }) });
+    assert.deepEqual(seen, [{ model: data.model, type: 'quiet', stream: false }]);
+    hook.dispose();
+});
+
+test('abort, timeout, network errors and bad copies end once and release background observers', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let next;
+    const host = { location: { origin }, fetch: () => next };
+    const events = [];
+    const hook = observeRequests(host);
+    hook.onBackground(() => event => events.push(event.type));
+    t.after(() => hook.dispose());
+    const ctrl = new AbortController();
+    const init = { method: 'POST', body: JSON.stringify(data), signal: ctrl.signal };
+    const broken = new Response('body');
+    broken.clone = () => { throw Error('copy failed'); };
+    for (const response of [broken, new Response(null, { status: 503 }), new Response('data: {"error":true}\n')]) {
+        next = Promise.resolve(response);
+        assert.equal(await host.fetch(route, init), response);
+        await flush();
+        assert.equal(getEventListeners(ctrl.signal, 'abort').length, 0);
+    }
+    next = Promise.reject(Error('offline'));
+    await assert.rejects(host.fetch(route, init), /offline/);
+    let reject;
+    next = new Promise((_, fail) => { reject = fail; });
+    host.fetch(route, init);
+    t.mock.timers.tick(600000);
+    assert.equal(getEventListeners(ctrl.signal, 'abort').length, 0);
+    host.fetch(route, init);
+    ctrl.abort();
+    reject(Error('aborted'));
+    await flush();
+    assert.deepEqual(events, Array(6).fill('end'));
+});

@@ -117,7 +117,7 @@ export function badge(state, summary, now = Date.now()) {
     const r = summary.tightest;
     const cap = standing?.daily_cap;
     const rank = queuePosition(request?.position);
-    const progress = rank || (request?.waiting ? request.processing ? 'Processing' : 'Waiting' : '');
+    const progress = rank || (request?.waiting && request.stream !== false ? request.processing ? 'Processing' : 'Waiting' : '');
     const note = (text, tone, include = true) => ({ name, tone, text: [include && progress, text].filter(Boolean).join(' · ') });
     if (problem) return note(problem, 'muted', false);
     if (error) return note(stale ? 'Stale · ' + error : error, stale ? 'warn' : 'error');

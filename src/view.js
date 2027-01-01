@@ -349,7 +349,7 @@ export function createView(toggle, refresh, storage) {
         const keys = [
             state.standing ? JSON.stringify([mode, keyless, summary.needsKey, metrics.windows]) : warning ? (pool ? 'pool' : null) : 'checking',
             state.problem ? null : pool
-                ? JSON.stringify([mode, keyless, !!state.request, pool.note, pool.rows.map(row => row.id), !state.request && metrics.last])
+                ? JSON.stringify([mode, keyless, metrics.current?.label, pool.note, pool.rows.map(row => row.id), !state.request && metrics.last])
                 : JSON.stringify([mode, metrics.queueNote, !!state.request, !picking && metrics.current, metrics.servers, metrics.last]),
             state.standing && (keyless || usageRows.length) ? JSON.stringify([mode, keyless, usageRows]) : null,
         ];
@@ -416,7 +416,7 @@ export function createView(toggle, refresh, storage) {
         const display = badge(state, summary, now);
         const compact = pool?.compact || metrics;
         const chosen = pool?.compactPin || pin;
-        const requestStatus = pool && compact.current?.value;
+        const requestStatus = (pool || state.request?.overlap || state.request?.background) && compact.current?.value;
         const modelId = state.request?.model || state.model || display.name;
         const original = display.text === 'Missing API key' ? missing : display.text;
         const independent = pool && chosen.id === 'pool-availability' && pool.availability.available;
@@ -519,11 +519,11 @@ export function createView(toggle, refresh, storage) {
         const attach = !root.isConnected;
         if (attach) document.getElementById('send_form')?.append(root);
         const selected = state.request?.model || state.model;
-        pool = isPool(state.model) && !state.problem ? poolDisplay(state,manual,pin) : null;
+        pool = isPool(state.model) && !state.problem ? poolDisplay(state,manual,pin,t) : null;
         if (manual && pool?.selected !== manual) manual = null;
         root.classList.toggle('bn-pool',!!pool);
         summary = pool?.summary ?? summarize(selected, state.standing, state.models, state.queue);
-        metrics = pool?.panel ?? dashboard(state, summary);
+        metrics = pool?.panel ?? dashboard(state, summary, t);
         const opening = state.open && panel.hidden;
         if (state.open) {
             if (opening) {

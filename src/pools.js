@@ -90,7 +90,7 @@ export function poolSelection(state, manual) {
     return { target, selected:present(manual) ? manual : target };
 }
 
-export function poolDisplay(state, manual, pin) {
+export function poolDisplay(state, manual, pin, t) {
     const { target, selected } = poolSelection(state,manual);
     const members = state.members ?? [];
     const warning = state.poolError || state.modelsError;
@@ -103,8 +103,8 @@ export function poolDisplay(state, manual, pin) {
     const active = state.request ? (state.request.model ? target : null) : idle;
     const details = id => summarize(id || state.model,state.standing,state.models,state.queue);
     const summary = details(active);
-    const compact = dashboard(state,summary);
-    const panel = state.open && selected !== active ? dashboard(state,details(selected)) : compact;
+    const compact = dashboard(state,summary,t);
+    const panel = state.open && selected !== active ? dashboard(state,details(selected),t) : compact;
     // A member pin needs only its own summary and membership status. The
     // aggregate pin still needs every server even when the panel is closed.
     let availability = null;

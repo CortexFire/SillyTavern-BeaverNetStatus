@@ -102,6 +102,103 @@ try {
     const section=name=>page.locator('.bn-section').filter({
         has:page.locator('.bn-section-title').getByText(name,{exact:true}),
     });
+    // Exercise the real fetch observer and UI with independent, overlapping responses.
+    async function checkBackground() {
+        const idle = await chip.locator('.bn-status').textContent();
+        await page.evaluate(() => {
+            const bus = ctx.eventSource;
+            const jobs = new Map();
+            window.sendJob = async (id, stream = true, type = stream ? 'normal' : 'quiet') => {
+                const chat = id === 'chat';
+                const controller = new AbortController();
+                const payload = { ...ctx.chatCompletionSettings, model: ctx.chatCompletionSettings.custom_model, stream, type };
+                if (chat) {
+                    ctx.streamingProcessor = { abortController: controller };
+                    bus.emit('GENERATION_AFTER_COMMANDS', type, {}, false);
+                    bus.emit('MESSAGE_SENT', 1);
+                }
+                if (id !== 'raw') bus.emit('CHAT_COMPLETION_SETTINGS_READY', payload);
+                const response = await fetch('/api/backends/chat-completions/generate', {
+                    method: 'POST', body: JSON.stringify(payload), signal: controller.signal,
+                });
+                jobs.set(id, { writer: window.writer, body: response.text(), controller });
+            };
+            window.pushJob = (id, text) => jobs.get(id).writer.enqueue(new TextEncoder().encode(text + '\n\n'));
+            window.closeJob = async (id, abort = false) => {
+                const job = jobs.get(id);
+                if (abort) job.controller.abort();
+                job.writer.close();
+                if (id === 'chat') bus.emit(abort ? 'GENERATION_STOPPED' : 'GENERATION_ENDED');
+                return job.body;
+            };
+        });
+        const show = async (phase, chat = false) => {
+            await chip.getByText(chat ? phase : 'Background · ' + phase, { exact: true }).waitFor();
+            const row = section('Queue').locator('.bn-line').filter({ hasText: chat ? 'This request' : 'Background' });
+            await row.getByText(phase, { exact: true }).waitFor();
+        };
+        await page.evaluate(() => sendJob('summary'));
+        await show('Waiting');
+        await page.evaluate(() => pushJob('summary', ': {"type":"queue","position":3,"model":"Otter/Pine"}'));
+        await show('3rd in queue');
+        assert.ok(await chip.evaluate(el => el.scrollWidth <= el.clientWidth));
+        await page.evaluate(async () => {
+            await sendJob('raw');
+            pushJob('raw', ': {"type":"processing","model":"Otter/Pine"}');
+            pushJob('summary', ': {"type":"processing","model":"Otter/Pine"}');
+        });
+        await show('Processing');
+        await page.evaluate(async () => {
+            await sendJob('chat');
+            pushJob('chat', ': {"type":"queue","position":2,"model":"Otter/Pine"}');
+            await sendJob('late');
+            pushJob('summary', 'data: {"model":"Otter/Pine","choices":[{"delta":{"content":"summary"}}]}');
+            pushJob('raw', ': {"type":"queue","position":1,"model":"Otter/Pine"}');
+            await closeJob('late');
+        });
+        await show('2nd in queue', true);
+        await page.evaluate(() => closeJob('chat', true));
+        await show('Generating');
+        await page.evaluate(() => pushJob('summary', 'data: [DONE]'));
+        await show('1st in queue');
+        assert.match(await page.evaluate(() => closeJob('summary')), /summary/);
+        await page.evaluate(() => closeJob('raw'));
+        await chip.getByText(idle, { exact: true }).waitFor();
+        await page.evaluate(async () => {
+            await sendJob('chat');
+            await sendJob('summary', false);
+            pushJob('chat', ': {"type":"queue","position":4,"model":"Otter/Pine"}');
+        });
+        await show('4th in queue', true);
+        await page.evaluate(() => closeJob('chat'));
+        await show('In progress');
+        await page.evaluate(async () => {
+            pushJob('summary', '{"model":"Otter/Pine"}');
+            await closeJob('summary');
+        });
+        await chip.getByText(idle, { exact: true }).waitFor();
+        // Without a public signal, two otherwise identical nonstreaming
+        // requests must not attribute an extension's model to the chat.
+        await page.evaluate(async () => {
+            await sendJob('chat', false, 'normal');
+            await sendJob('other', false, 'normal');
+            pushJob('chat', '{"model":"Wrong/Model"}');
+        });
+        await show('Waiting', true);
+        await page.evaluate(() => closeJob('chat'));
+        await show('In progress');
+        await page.evaluate(() => closeJob('other'));
+        await chip.getByText(idle, { exact: true }).waitFor();
+        assert.equal(await section('Queue').getByText('Wrong/Model').count(), 0);
+        await page.evaluate(async () => {
+            await sendJob('summary');
+            ctx.eventSource.emit('CHAT_CHANGED');
+            pushJob('summary', ': {"type":"queue","position":5,"model":"Otter/Pine"}');
+            await closeJob('summary');
+        });
+        await chip.getByText(idle, { exact: true }).waitFor();
+    }
+    await checkBackground();
     for (const name of ['Requests','Queue','Usage']) {
         const details=section(name);
         const title=details.locator('summary');
@@ -269,6 +366,11 @@ try {
     });
     await chip.getByText('Ready',{exact:true}).waitFor();
     assert.equal(await chip.getAttribute('aria-expanded'),'false');
+    await chip.click();
+    await selectRow('Minute · Key · Provider');
+    await checkBackground();
+    await selectRow('Provider queue · Cedar');
+    await chip.click();
     assert.equal(await page.locator('#send_textarea').inputValue(),'Unsent draft');
     for(const [event,key] of [['SECRET_ROTATED','api_key_custom'],['SECRET_DELETED'],['CONNECTION_PROFILE_LOADED','Profile']]){
         const reset=await page.evaluate(([event,key])=>{
@@ -598,5 +700,5 @@ try {
         }
     });
     assert.deepEqual(errors,[]);
-    console.log('Chrome passed desktop/mobile, queues, pins, drafts, secret changes, pools, scrolling, overrides, rerouting, collapse, recovery, row reuse, cleanup and hidden timers.');
+    console.log('Chrome passed desktop/mobile, background handoffs, queues, pins, drafts, secret changes, pools, scrolling, overrides, rerouting, collapse, recovery, row reuse, cleanup and hidden timers.');
 } finally { await browser.close(); }

@@ -28,18 +28,25 @@ export function init() {
         load: (type, signal, model) => statusRequest(type, signal, model, providerRequests),
     });
     const observer = observeRequests();
-    let armed = false;
+    function beginBackground({ model, stream }) {
+        if (model !== monitor.state?.model) return;
+        const request = monitor.begin({ background: true, stream });
+        if (request) return event => monitor.metadata(request, event);
+    }
+    let armed = null;
     let active = null;
     function sync(force = false) {
         if (monitor.connect(connection(context()), force)) {
-            armed = false;
+            armed = null;
             active = null;
             observer.reset();
+            const state = monitor.state;
+            observer.onBackground(state && !state.problem && !state.disconnected ? beginBackground : null);
         }
     }
     function finish() {
-        observer.reset();
-        armed = false;
+        observer.resetChat();
+        armed = null;
         monitor.metadata(active, { type: 'end' });
         active = null;
     }
@@ -66,23 +73,25 @@ export function init() {
         if (dryRun || type === 'quiet') return;
         sync();
         finish();
-        armed = !!monitor.state && !monitor.state.problem;
+        if (monitor.state && !monitor.state.problem && !monitor.state.disconnected) armed = { type };
     });
     listen('MESSAGE_SENT', start);
     listen('CHAT_COMPLETION_SETTINGS_READY', data => {
-        if (!armed || !data || data.type === 'quiet') return;
+        if (!armed || !data || data.type !== armed.type) return;
         sync();
         if (!armed) return;
         if (data.chat_completion_source !== 'custom' || !isBeaverNet(data.custom_url)
             || data.model !== monitor.state.model || hasOverride(data)) {
-            finish();
             return;
         }
+        const signal = context().streamingProcessor?.abortController?.signal;
+        if (data.stream && !signal) return;
         start();
         const request = active;
         if (!request) return;
+        armed = null;
         observer.arm({
-            signal: context().streamingProcessor?.abortController?.signal,
+            signal,
             stream: !!data.stream, model: data.model, type: data.type,
             emit: event => monitor.metadata(request, event),
         });
@@ -92,7 +101,12 @@ export function init() {
     });
     listen('GENERATION_STOPPED', finish);
     listen('GENERATION_ENDED', finish);
-    listen('CHAT_CHANGED', finish);
+    listen('CHAT_CHANGED', () => {
+        armed = null;
+        active = null;
+        observer.reset();
+        monitor.clearRequests();
+    });
     function visibility() {
         if (!document.hidden) sync();
         monitor.visibility(document.hidden);

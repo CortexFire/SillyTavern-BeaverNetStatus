@@ -35,6 +35,35 @@ function harness(standing = async()=>good, paint = ()=>{}, resource = ()=>({data
     return {monitor,checks,advance};
 }
 
+test('chat wins, then the oldest surviving background request resumes at its latest phase', async () => {
+    const { monitor, checks, advance } = harness();
+    monitor.connect({ model: '@favorites', problem: '' });
+    const first = monitor.begin({ background: true });
+    const second = monitor.begin({ background: true });
+    assert.equal(monitor.state.request, first);
+    const chat = monitor.begin();
+    monitor.metadata(chat, { type: 'queue', position: 2, model: 'Pine/B' });
+    const third = monitor.begin({ background: true });
+    monitor.metadata(first, { type: 'output', model: 'Otter/A' });
+    monitor.metadata(second, { type: 'end' });
+    monitor.metadata(third, { type: 'queue', position: 4, model: 'Pine/C' });
+    await advance(2500);
+    assert.deepEqual(checks, [0, 1250, 2500]);
+    assert.equal(monitor.state.request, chat);
+    assert.equal(chat.position, 2);
+    monitor.metadata(chat, { type: 'output', model: 'Pine/B' });
+    monitor.metadata(chat, { type: 'end' });
+    assert.equal(monitor.state.request, first);
+    assert.equal(first.waiting, false);
+    monitor.metadata(first, { type: 'end' });
+    assert.equal(monitor.state.lastModel, 'Pine/B');
+    assert.equal(monitor.state.request, third);
+    assert.equal(third.position, 4);
+    monitor.metadata(second, { type: 'output' });
+    monitor.metadata(third, { type: 'end' });
+    assert.equal(monitor.state.request, null);
+});
+
 test('pool size does not increase requests, member rules follow the catalog cadence',async()=>{
     async function run(n) {
         const calls=[];
@@ -224,12 +253,16 @@ test('no stale data from the previous connection or rejected key',async()=>{
         return Promise.resolve({error:'rejected'});
     });
     await advance(0);
+    const background = m.begin({ background: true });
     const req=m.begin();
     m.connect({model:'Pine/B',problem:''});
     await advance(0);
     resolve(good);
     await advance(1250);
     m.metadata(req,{type:'queue',model:'Otter/A',position:1});
+    m.metadata(background, { type: 'output', model: 'Otter/A' });
+    const current = m.begin();
+    m.metadata(current, { type: 'end' });
     assert.equal(m.state.standing,null);
     assert.equal(m.state.error,'Key rejected');
     assert.equal(m.state.request,null);
